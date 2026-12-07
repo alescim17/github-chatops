@@ -22,6 +22,16 @@ function onIssue(comment, issue) {
   return copy;
 }
 
+function distinctReceipt(comment, issue) {
+  const copy = onIssue(comment, issue);
+  copy.id += issue;
+  copy.node_id = `fixture-distinct-${issue}`;
+  copy.url = `https://api.github.com/repos/${control}/issues/comments/${copy.id}`;
+  copy.html_url = `https://github.com/${control}/issues/${issue}#issuecomment-${copy.id}`;
+  copy.body = copy.body.replace(/source_comment_id=(\d+)/, (_, id) => `source_comment_id=${Number(id) + issue}`);
+  return copy;
+}
+
 function install(t, { issue47 = [], issue44 = [], issue39 = [], issue3 = [], exact }) {
   const calls = [];
   t.mock.method(globalThis, 'fetch', async (input, init = {}) => {
@@ -38,6 +48,7 @@ function install(t, { issue47 = [], issue44 = [], issue39 = [], issue3 = [], exa
       if (url.pathname === `/repos/${control}/issues/${issue}/comments`) {
         assert.equal(url.searchParams.get('per_page'), '100');
         const page = Number(url.searchParams.get('page'));
+        calls.push(`GET ${url.pathname}?page=${page}`);
         return new Response(JSON.stringify(items.slice((page - 1) * 100, page * 100)));
       }
     }
@@ -78,9 +89,10 @@ test('policy makes Issue #47 active while preserving historical Issues #44, #39 
 
 test('workflow trigger accepts new commands only on #47; retired buses are read history', () => {
   const workflow = fs.readFileSync(new URL('../.github/workflows/reporelay.yml', import.meta.url), 'utf8');
-  assert.match(workflow, /github\.event\.issue\.number == 47\s*&&/);
-  const issueGates = [...workflow.matchAll(/github\.event\.issue\.number\s*==\s*(\d+)/g)].map(match => Number(match[1]));
-  assert.deepEqual(issueGates, [47]);
+  const gate = workflow.match(/^  execute:\n    if: >-\n([\s\S]*?)^    runs-on:/m)?.[1];
+  assert.ok(gate, 'execute job condition exists');
+  assert.equal(gate.trim().replace(/\s+/g, ' '),
+    "(github.event_name == 'issue_comment' && github.event.comment.user.login == 'alescim17' && github.event.issue.number == 47 && startsWith(github.event.comment.body, '/reporelay')) || (github.event_name == 'workflow_dispatch' && github.actor == 'alescim17')");
   assert.deepEqual(policy.control_issues, [47, 44, 39, 3]);
 });
 
@@ -140,7 +152,8 @@ test('read.request on historical #39 stays scoped to #39 only', async t => {
 test('active #47 refuses duplicate request identity across #47 and historical #39', async t => {
   const views = r2Views();
   const active = onIssue(views.collection, 47);
-  const old = onIssue(views.collection, 39);
+  const old = distinctReceipt(views.collection, 39);
+  assert.notEqual(active.id, old.id);
   install(t, { issue47: [active], issue39: [old] });
   await assert.rejects(
     lookupRequest(policy, command, baseContext),
@@ -162,7 +175,8 @@ test('read.request invoked from historical #3 stays scoped to historical #3', as
 
 test('the same authoritative request identity on historical #39 and #3 fails closed', async t => {
   const views = r2Views();
-  const successor = onIssue(views.collection, 39);
+  const successor = distinctReceipt(views.collection, 39);
+  assert.notEqual(successor.id, views.collection.id);
   install(t, { issue39: [successor], issue3: [views.collection], exact: null });
   await assert.rejects(
     lookupRequest(policy, command, baseContext),
@@ -177,11 +191,13 @@ test('read.request refuses a context from an unallowlisted control issue', async
   );
 });
 
-test('active #47 recovers historical #44 receipts and scans all four buses', async t => {
+test('active #47 recovers historical #44 receipt at end of 2500 comments', async t => {
   const views = r2Views();
   const collection = onIssue(views.collection, 44);
   const exact = onIssue(views.exact, 44);
-  const calls = install(t, { issue44: [collection], exact });
+  const history = Array.from({ length: 2499 }, (_, i) => ({ id: i + 1, body: 'ordinary historical comment' }));
+  history.push(collection);
+  const calls = install(t, { issue44: history, exact });
   const result = await lookupRequest(policy, command, baseContext);
   assert.equal(result.found, true);
   assert.equal(result.status, 'SUCCESS');
@@ -189,6 +205,8 @@ test('active #47 recovers historical #44 receipts and scans all four buses', asy
   for (const issue of [47, 44, 39, 3]) {
     assert.ok(calls.includes(`GET /repos/${control}/issues/${issue}/comments`));
   }
+  const pages = Array.from({ length: 26 }, (_, i) => `GET /repos/${control}/issues/44/comments?page=${i + 1}`);
+  assert.deepEqual(calls.filter(call => call.startsWith(`GET /repos/${control}/issues/44/comments?page=`)), [...pages, ...pages]);
 });
 test('historical #44 stays scoped after rollover to #47', async t => {
   const views = r2Views();
@@ -203,6 +221,9 @@ test('historical #44 stays scoped after rollover to #47', async t => {
 });
 test('active #47 fails closed on duplicate request identity with #44', async t => {
   const views = r2Views();
-  install(t, { issue47: [onIssue(views.collection, 47)], issue44: [onIssue(views.collection, 44)] });
+  const active = onIssue(views.collection, 47);
+  const old = distinctReceipt(views.collection, 44);
+  assert.notEqual(active.id, old.id);
+  install(t, { issue47: [active], issue44: [old] });
   await assert.rejects(lookupRequest(policy, command, baseContext), { code: 'REQUEST_ID_AMBIGUOUS' });
 });

@@ -20,12 +20,10 @@ test('privileged workflow pins executable actions to full commit SHAs', async ()
 
 test('privileged workflow accepts new owner commands only on active Issue #47', async () => {
   const workflow = await fs.readFile(workflowUrl, 'utf8');
-  assert.match(workflow, /github\.event\.comment\.user\.login == 'alescim17'/);
-  assert.match(workflow, /github\.event\.issue\.number == 47\s*&&/);
-  for (const retired of [44, 39, 3]) {
-    assert.equal(workflow.includes(`github.event.issue.number == ${retired}`), false);
-  }
-  assert.match(workflow, /startsWith\(github\.event\.comment\.body, '\/reporelay'\)/);
+  const gate = workflow.match(/^  execute:\n    if: >-\n([\s\S]*?)^    runs-on:/m)?.[1];
+  assert.ok(gate, 'execute job condition exists');
+  assert.equal(gate.trim().replace(/\s+/g, ' '),
+    "(github.event_name == 'issue_comment' && github.event.comment.user.login == 'alescim17' && github.event.issue.number == 47 && startsWith(github.event.comment.body, '/reporelay')) || (github.event_name == 'workflow_dispatch' && github.actor == 'alescim17')");
 });
 
 test('GitHub App token explicitly requests merge-evidence and workflow-write permissions', async () => {

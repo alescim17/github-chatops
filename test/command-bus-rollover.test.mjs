@@ -89,7 +89,7 @@ test('policy makes Issue #47 active while preserving historical Issues #44, #39 
 
 test('workflow trigger accepts new commands only on #47; retired buses are read history', () => {
   const workflow = fs.readFileSync(new URL('../.github/workflows/reporelay.yml', import.meta.url), 'utf8');
-  const gate = workflow.match(/^  execute:\n    if: >-\n([\s\S]*?)^    runs-on:/m)?.[1];
+  const gate = workflow.replace(/\r\n/g, '\n').match(/^  execute:\n    if: >-\n([\s\S]*?)^    runs-on:/m)?.[1];
   assert.ok(gate, 'execute job condition exists');
   assert.equal(gate.trim().replace(/\s+/g, ' '),
     "(github.event_name == 'issue_comment' && github.event.comment.user.login == 'alescim17' && github.event.issue.number == 47 && startsWith(github.event.comment.body, '/reporelay')) || (github.event_name == 'workflow_dispatch' && github.actor == 'alescim17')");

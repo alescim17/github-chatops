@@ -20,7 +20,7 @@ test('privileged workflow pins executable actions to full commit SHAs', async ()
 
 test('privileged workflow accepts new owner commands only on active Issue #47', async () => {
   const workflow = await fs.readFile(workflowUrl, 'utf8');
-  const gate = workflow.match(/^  execute:\n    if: >-\n([\s\S]*?)^    runs-on:/m)?.[1];
+  const gate = workflow.replace(/\r\n/g, '\n').match(/^  execute:\n    if: >-\n([\s\S]*?)^    runs-on:/m)?.[1];
   assert.ok(gate, 'execute job condition exists');
   assert.equal(gate.trim().replace(/\s+/g, ' '),
     "(github.event_name == 'issue_comment' && github.event.comment.user.login == 'alescim17' && github.event.issue.number == 47 && startsWith(github.event.comment.body, '/reporelay')) || (github.event_name == 'workflow_dispatch' && github.actor == 'alescim17')");

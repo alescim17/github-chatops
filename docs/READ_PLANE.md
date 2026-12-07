@@ -94,7 +94,7 @@ A stable found=false is not proof of non-execution: a source may be queued, a re
 
 ## Private query
 
-Stage this only in the private target conversation, then submit a matching relay.private envelope to active Issue #44:
+Stage this only in the private target conversation, then submit a matching relay.private envelope to active Issue #47:
 
 ```text
 /reporelay-private

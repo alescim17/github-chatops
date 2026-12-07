@@ -18,11 +18,12 @@ test('privileged workflow pins executable actions to full commit SHAs', async ()
   }
 });
 
-test('privileged workflow is gated to owner command-bus Issues #44, #39 and #3', async () => {
+test('privileged workflow accepts new owner commands only on active Issue #47', async () => {
   const workflow = await fs.readFile(workflowUrl, 'utf8');
-  assert.match(workflow, /github\.event\.comment\.user\.login == 'alescim17'/);
-  assert.match(workflow, /\(github\.event\.issue\.number == 44 \|\| github\.event\.issue\.number == 39 \|\| github\.event\.issue\.number == 3\)/);
-  assert.match(workflow, /startsWith\(github\.event\.comment\.body, '\/reporelay'\)/);
+  const gate = workflow.replace(/\r\n/g, '\n').match(/^  execute:\n    if: >-\n([\s\S]*?)^    runs-on:/m)?.[1];
+  assert.ok(gate, 'execute job condition exists');
+  assert.equal(gate.trim().replace(/\s+/g, ' '),
+    "(github.event_name == 'issue_comment' && github.event.comment.user.login == 'alescim17' && github.event.issue.number == 47 && startsWith(github.event.comment.body, '/reporelay')) || (github.event_name == 'workflow_dispatch' && github.actor == 'alescim17')");
 });
 
 test('GitHub App token explicitly requests merge-evidence and workflow-write permissions', async () => {
@@ -43,7 +44,7 @@ test('GitHub App token explicitly requests merge-evidence and workflow-write per
 
 test('public policy exposes target aliases only', async () => {
   const policy = JSON.parse(await fs.readFile(policyUrl, 'utf8'));
-  assert.deepEqual(policy.control_issues, [44, 39, 3]);
+  assert.deepEqual(policy.control_issues, [47, 44, 39, 3]);
   assert.ok(policy.allowed_repositories.length > 0);
   for (const target of policy.allowed_repositories) {
     assert.match(target, /^target\/[A-Za-z0-9._-]+$/);

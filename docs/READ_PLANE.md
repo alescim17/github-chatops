@@ -30,7 +30,7 @@ All authority is collected twice. A difference in default/requested branches, PR
 
 ## Public request recovery — read.request
 
-Submit exactly these five fields to active permanent Issue #44:
+Submit exactly these five fields to active permanent Issue #47:
 
 ```text
 /reporelay

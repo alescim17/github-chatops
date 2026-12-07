@@ -18,10 +18,13 @@ test('privileged workflow pins executable actions to full commit SHAs', async ()
   }
 });
 
-test('privileged workflow is gated to owner command-bus Issues #47, #44, #39 and #3', async () => {
+test('privileged workflow accepts new owner commands only on active Issue #47', async () => {
   const workflow = await fs.readFile(workflowUrl, 'utf8');
   assert.match(workflow, /github\.event\.comment\.user\.login == 'alescim17'/);
-  assert.match(workflow, /\(github\.event\.issue\.number == 47 \|\| github\.event\.issue\.number == 44 \|\| github\.event\.issue\.number == 39 \|\| github\.event\.issue\.number == 3\)/);
+  assert.match(workflow, /github\.event\.issue\.number == 47\s*&&/);
+  for (const retired of [44, 39, 3]) {
+    assert.equal(workflow.includes(`github.event.issue.number == ${retired}`), false);
+  }
   assert.match(workflow, /startsWith\(github\.event\.comment\.body, '\/reporelay'\)/);
 });
 

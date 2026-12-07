@@ -76,10 +76,12 @@ test('policy makes Issue #47 active while preserving historical Issues #44, #39 
   }), { code: 'ACTOR_FORBIDDEN' });
 });
 
-test('workflow trigger allowlists only #47, #44, #39 and #3', () => {
+test('workflow trigger accepts new commands only on #47; retired buses are read history', () => {
   const workflow = fs.readFileSync(new URL('../.github/workflows/reporelay.yml', import.meta.url), 'utf8');
-  assert.match(workflow, /\(github\.event\.issue\.number == 47 \|\| github\.event\.issue\.number == 44 \|\| github\.event\.issue\.number == 39 \|\| github\.event\.issue\.number == 3\)/);
-  assert.equal(workflow.includes('github.event.issue.number == 40'), false);
+  assert.match(workflow, /github\.event\.issue\.number == 47\s*&&/);
+  const issueGates = [...workflow.matchAll(/github\.event\.issue\.number\s*==\s*(\d+)/g)].map(match => Number(match[1]));
+  assert.deepEqual(issueGates, [47]);
+  assert.deepEqual(policy.control_issues, [47, 44, 39, 3]);
 });
 
 test('read.request invoked from successor #47 recovers a successor receipt', async t => {
